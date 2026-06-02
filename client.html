@@ -230,7 +230,11 @@
 
                             <div class="flex items-center gap-2 py-1" id="gstContainer">
                                 <input type="checkbox" id="invApplyGst" class="w-4 h-4 text-brand-blue rounded border-gray-300 focus:ring-brand-blue">
-                                <label for="invApplyGst" class="text-xs font-bold text-gray-700">Apply GST (18%)</label>
+                                <label for="invApplyGst" class="text-xs font-bold text-gray-700">Apply GST</label>
+                                <select id="invGstRate" class="px-2 py-1 bg-white border border-gray-300 rounded outline-none text-xs ml-2 focus:ring-1 focus:ring-brand-blue">
+                                    <option value="18" selected>18%</option>
+                                    <option value="5">5%</option>
+                                </select>
                             </div>
                             
                             <!-- Step 1: Preview. Step 2: Confirm -->
@@ -800,6 +804,9 @@
             }
 
             document.getElementById('invApplyGst').checked = !!inv.applyGst;
+            if (document.getElementById('invGstRate')) {
+                document.getElementById('invGstRate').value = inv.gstRate ? inv.gstRate.toString() : '18';
+            }
             
             const sigInput = document.getElementById('invSignatureFile');
             if (sigInput) sigInput.value = '';
@@ -825,6 +832,7 @@
             document.getElementById('invoiceForm').reset();
             document.getElementById('editingInvId').value = '';
             document.getElementById('invType').value = 'Tax Invoice';
+            document.getElementById('invGstRate').value = '18';
             window.toggleInvoiceType();
             document.getElementById('invFormTitle').innerHTML = 'Invoice Details';
             document.getElementById('cancelInvBtn').classList.add('hidden');
@@ -891,7 +899,8 @@
 
             const invoiceType = document.getElementById('invType').value;
             const applyGst = invoiceType === 'Proforma Invoice' ? false : document.getElementById('invApplyGst').checked;
-            const gstAmount = applyGst ? totalAmount * 0.18 : 0;
+            const gstRate = applyGst ? parseFloat(document.getElementById('invGstRate').value) : 18;
+            const gstAmount = applyGst ? totalAmount * (gstRate / 100) : 0;
             const grandTotal = totalAmount + gstAmount;
 
             let signatureBase64 = '';
@@ -915,7 +924,7 @@
                 invoiceType: invoiceType,
                 fromDate: document.getElementById('invFromDate').value, toDate: document.getElementById('invToDate').value,
                 items: items,
-                amount: totalAmount, applyGst: applyGst, grandTotal: grandTotal, 
+                amount: totalAmount, applyGst: applyGst, gstRate: gstRate, grandTotal: grandTotal, 
                 signatureData: signatureBase64,
                 updatedAt: Date.now()
             };
@@ -1074,13 +1083,15 @@
             y += 6;
             
             if (inv.applyGst) {
-                const cgst = inv.amount * 0.09;
-                const sgst = inv.amount * 0.09;
+                const rate = inv.gstRate || 18;
+                const halfRate = rate / 2;
+                const cgst = inv.amount * (halfRate / 100);
+                const sgst = inv.amount * (halfRate / 100);
                 doc.setFontSize(9).setTextColor(80);
-                doc.text("CGST (9%):", rightAlignX - 50, y, { align: 'right' });
+                doc.text(`CGST (${halfRate}%):`, rightAlignX - 50, y, { align: 'right' });
                 doc.text(`Rs. ${cgst.toLocaleString('en-IN', {minimumFractionDigits: 2})}/-`, rightAlignX - 5, y, { align: 'right' });
                 y += 5;
-                doc.text("SGST (9%):", rightAlignX - 50, y, { align: 'right' });
+                doc.text(`SGST (${halfRate}%):`, rightAlignX - 50, y, { align: 'right' });
                 doc.text(`Rs. ${sgst.toLocaleString('en-IN', {minimumFractionDigits: 2})}/-`, rightAlignX - 5, y, { align: 'right' });
                 y += 8;
             }
