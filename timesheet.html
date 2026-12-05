@@ -378,10 +378,21 @@
                 </button>
             </div>
             <div class="p-6 flex flex-col flex-grow overflow-hidden">
-                <div class="flex justify-end mb-4 flex-shrink-0">
-                    <div class="w-48">
+                <div class="flex flex-wrap justify-end items-end gap-3 mb-4 flex-shrink-0">
+                    <div class="w-44">
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">View By</label>
+                        <select id="trackerViewMode" onchange="toggleTrackerFilterMode()" class="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-blue text-sm">
+                            <option value="month" selected>By Month</option>
+                            <option value="year">Calendar Year</option>
+                        </select>
+                    </div>
+                    <div id="trackerMonthWrapper" class="w-48">
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Filter Month</label>
                         <input type="month" id="trackerMonthFilter" onchange="renderLeaveTracker()" class="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-blue text-sm">
+                    </div>
+                    <div id="trackerYearWrapper" class="w-36 hidden">
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Calendar Year</label>
+                        <select id="trackerYearFilter" onchange="renderLeaveTracker()" class="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-blue text-sm"></select>
                     </div>
                 </div>
                 <div class="overflow-y-auto custom-scroll border border-gray-100 rounded-lg flex-grow">
@@ -528,9 +539,29 @@
         });
 
         // --- Leave Application Tracker ---
+        window.toggleTrackerFilterMode = () => {
+            const mode = document.getElementById('trackerViewMode').value;
+            document.getElementById('trackerMonthWrapper').classList.toggle('hidden', mode !== 'month');
+            document.getElementById('trackerYearWrapper').classList.toggle('hidden', mode !== 'year');
+            window.renderLeaveTracker();
+        };
+
         window.openLeaveTrackerModal = () => {
             const now = new Date();
+            const currentYear = now.getFullYear().toString();
+            document.getElementById('trackerViewMode').value = 'month';
+            document.getElementById('trackerMonthWrapper').classList.remove('hidden');
+            document.getElementById('trackerYearWrapper').classList.add('hidden');
             document.getElementById('trackerMonthFilter').value = getISODate(now).substring(0, 7);
+
+            const yearSelect = document.getElementById('trackerYearFilter');
+            const years = new Set([currentYear]);
+            myLeaves.forEach(l => {
+                if (l.startDate && l.startDate.length >= 4) years.add(l.startDate.substring(0, 4));
+            });
+            yearSelect.innerHTML = Array.from(years).sort().reverse().map(y => `<option value="${y}">${y}</option>`).join('');
+            yearSelect.value = currentYear;
+
             window.renderLeaveTracker();
             document.getElementById('leaveTrackerModal').classList.remove('hidden');
         };
@@ -541,18 +572,28 @@
 
         window.renderLeaveTracker = () => {
             const tbody = document.getElementById('leaveTrackerBody');
+            const mode = document.getElementById('trackerViewMode').value;
             const monthFilter = document.getElementById('trackerMonthFilter').value;
+            const yearFilter = document.getElementById('trackerYearFilter').value;
             tbody.innerHTML = '';
             
             const filtered = myLeaves.filter(l => {
+                if (mode === 'year') {
+                    if (!yearFilter) return true;
+                    return l.startDate && l.startDate.startsWith(yearFilter);
+                }
                 if (!monthFilter) return true;
-                return l.startDate.startsWith(monthFilter);
+                return l.startDate && l.startDate.startsWith(monthFilter);
             });
             
+            const emptyEl = document.getElementById('trackerEmptyState');
             if (filtered.length === 0) {
-                document.getElementById('trackerEmptyState').classList.remove('hidden');
+                emptyEl.textContent = mode === 'year'
+                    ? 'No leave applications found for this calendar year.'
+                    : 'No leave applications found for this month.';
+                emptyEl.classList.remove('hidden');
             } else {
-                document.getElementById('trackerEmptyState').classList.add('hidden');
+                emptyEl.classList.add('hidden');
                 filtered.forEach(l => {
                     const appliedDate = new Date(l.createdAt).toLocaleDateString('en-GB');
                     const badgeColor = l.status === 'Approved' ? 'bg-green-100 text-green-700' : (l.status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700');
