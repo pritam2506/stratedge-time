@@ -576,19 +576,10 @@
             const startInput = document.getElementById('leaveStart');
             const endInput = document.getElementById('leaveEnd');
             
-            // Get current week's Monday
-            const now = new Date();
-            const day = now.getDay();
-            const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-            const currentMonday = new Date(now.setDate(diff));
-            
-            const minIso = getISODate(currentMonday);
-            const maxIso = `${new Date().getFullYear()}-12-31`;
-            
-            startInput.min = minIso;
-            startInput.max = maxIso;
-            endInput.min = minIso;
-            endInput.max = maxIso;
+            startInput.removeAttribute('min');
+            startInput.removeAttribute('max');
+            endInput.removeAttribute('min');
+            endInput.removeAttribute('max');
             
             document.getElementById('leaveForm').reset();
             document.getElementById('leaveDaysCount').textContent = '0';
