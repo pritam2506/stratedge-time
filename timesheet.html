@@ -1642,7 +1642,9 @@
             } catch (error) {
                 console.error("Submission Error", error);
                 showToast("Failed to submit timesheet.", "error");
-                btn.innerHTML = originalText; btn.disabled = false;
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
             }
         });
 
