@@ -683,20 +683,46 @@
 
             // CALCULATE YTD
             let ytd = { work: 0, SL: 0, EL: 0, PH: 0 };
+            const currentYearStr = now.getFullYear().toString();
+            const countedYtdLeaveDates = new Set();
+
+            // 1. Count Approved Leave Requests (SL & EL) directly from leave_requests
+            allLeaves.filter(l => l.empId === id && l.status === 'Approved').forEach(l => {
+                const type = l.leaveType || '';
+                let daysInYear = 0;
+                if (Array.isArray(l.validDates) && l.validDates.length > 0) {
+                    l.validDates.forEach(dateStr => {
+                        if (dateStr.startsWith(currentYearStr)) {
+                            daysInYear++;
+                            countedYtdLeaveDates.add(dateStr);
+                        }
+                    });
+                } else if (l.startDate && l.startDate.startsWith(currentYearStr)) {
+                    daysInYear = parseFloat(l.days) || 0;
+                }
+                const h = daysInYear * 8;
+                if (type.includes('SL')) ytd.SL += h;
+                else if (type.includes('EL')) ytd.EL += h;
+            });
+
+            // 2. Count Work, PH & any manually logged SL/EL from Approved Timesheets (without double-counting)
             userTS.forEach(ts => {
-                if (!ts.week || !ts.week.startsWith(now.getFullYear().toString())) return;
+                if (!ts.week || !ts.week.startsWith(currentYearStr)) return;
                 const dates = getDatesFromWeek(ts.week);
                 ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].forEach((day, idx) => {
                     if(ts.entries && ts.entries[day]) {
+                        const isoDate = dates[idx] ? getISODate(dates[idx]) : '';
                         const entries = Array.isArray(ts.entries[day]) ? ts.entries[day] : [ts.entries[day]];
                         entries.forEach(e => {
                             if(!e) return;
                             const h = parseFloat(e.hours) || 0;
                             const type = e.type || '';
                             if (type.includes('Work')) ytd.work += h; 
-                            else if (type.includes('SL')) ytd.SL += h; 
-                            else if (type.includes('EL')) ytd.EL += h; 
                             else if (type.includes('PH')) ytd.PH += h;
+                            else if (!countedYtdLeaveDates.has(isoDate)) {
+                                if (type.includes('SL')) ytd.SL += h; 
+                                else if (type.includes('EL')) ytd.EL += h; 
+                            }
                         });
                     }
                 });
@@ -780,8 +806,30 @@
             const userTS = allTimesheets.filter(ts => ts.empId === currentStatsEmpId && ts.status === 'Approved');
             
             const [selYear, selMonth] = document.getElementById('statsMonthSelector').value.split('-').map(Number);
+            const selMonthPrefix = `${selYear}-${String(selMonth).padStart(2, '0')}`;
             let monthly = { work: 0, SL: 0, EL: 0, PH: 0 };
-            
+            const countedMonthlyLeaveDates = new Set();
+
+            // 1. Count Approved Leave Requests (SL & EL) for selected month directly from leave_requests
+            allLeaves.filter(l => l.empId === currentStatsEmpId && l.status === 'Approved').forEach(l => {
+                const type = l.leaveType || '';
+                let daysInMonth = 0;
+                if (Array.isArray(l.validDates) && l.validDates.length > 0) {
+                    l.validDates.forEach(dateStr => {
+                        if (dateStr.startsWith(selMonthPrefix)) {
+                            daysInMonth++;
+                            countedMonthlyLeaveDates.add(dateStr);
+                        }
+                    });
+                } else if (l.startDate && l.startDate.startsWith(selMonthPrefix)) {
+                    daysInMonth = parseFloat(l.days) || 0;
+                }
+                const h = daysInMonth * 8;
+                if (type.includes('SL')) monthly.SL += h;
+                else if (type.includes('EL')) monthly.EL += h;
+            });
+
+            // 2. Count Work, PH & any manually logged SL/EL from Approved Timesheets (without double-counting)
             userTS.forEach(ts => {
                 if (!ts.week) return;
                 const dates = getDatesFromWeek(ts.week);
@@ -789,15 +837,18 @@
                     if(ts.entries && ts.entries[day]) {
                         const entryDate = dates[idx];
                         if (entryDate && entryDate.getFullYear() === selYear && (entryDate.getMonth() + 1) === selMonth) {
+                            const isoDate = getISODate(entryDate);
                             const entries = Array.isArray(ts.entries[day]) ? ts.entries[day] : [ts.entries[day]];
                             entries.forEach(e => {
                                 if(!e) return;
                                 const h = parseFloat(e.hours) || 0;
                                 const type = e.type || '';
                                 if (type.includes('Work')) monthly.work += h; 
-                                else if (type.includes('SL')) monthly.SL += h; 
-                                else if (type.includes('EL')) monthly.EL += h; 
                                 else if (type.includes('PH')) monthly.PH += h;
+                                else if (!countedMonthlyLeaveDates.has(isoDate)) {
+                                    if (type.includes('SL')) monthly.SL += h; 
+                                    else if (type.includes('EL')) monthly.EL += h; 
+                                }
                             });
                         }
                     }
