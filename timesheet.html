@@ -242,7 +242,10 @@
                             </label>
                         </div>
 
-                        <div class="flex justify-end gap-3" id="formButtons">
+                        <div class="flex flex-col sm:flex-row justify-end gap-3" id="formButtons">
+                            <button type="button" id="saveProgressBtn" onclick="saveWeeklyProgress()" class="bg-brand-blue hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg shadow-md transition-all focus:ring-4 focus:ring-blue-300 flex items-center justify-center min-w-[200px] w-full sm:w-auto">
+                                <span>Save Progress</span>
+                            </button>
                             <button type="submit" id="submitBtn" class="bg-brand-orange hover:bg-brand-orange-hover text-white font-bold py-3 px-8 rounded-lg shadow-md transition-all focus:ring-4 focus:ring-orange-300 flex items-center justify-center min-w-[250px] w-full sm:w-auto">
                                 <span>Submit Weekly Timesheet</span>
                             </button>
@@ -1268,6 +1271,7 @@
 
         const checkSubmissionStatus = (weekStr) => {
             const submitBtn = document.getElementById('submitBtn');
+            const saveProgressBtn = document.getElementById('saveProgressBtn');
             const banner = document.getElementById('submittedBanner');
             const savedBanner = document.getElementById('savedBanner');
             const dates = getDatesFromWeek(weekStr);
@@ -1290,10 +1294,12 @@
                     banner.innerHTML = `<svg class="mx-auto h-8 w-8 text-orange-500 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg><h3 class="text-lg font-bold text-orange-800">Timesheet Pending Approval</h3><p class="text-sm text-green-600 mt-1">Your hours are locked while awaiting Admin review.</p>`;
                 }
                 submitBtn.classList.add('hidden');
+                if (saveProgressBtn) saveProgressBtn.classList.add('hidden');
                 document.getElementById('declaration').disabled = true;
                 document.getElementById('declaration').checked = true;
             } else {
                 submitBtn.classList.remove('hidden');
+                if (saveProgressBtn) saveProgressBtn.classList.remove('hidden');
                 document.getElementById('declaration').disabled = false;
                 document.getElementById('declaration').checked = false;
                 
@@ -1478,6 +1484,67 @@
             } catch (error) {
                 console.error("Save Error", error);
                 showToast("Failed to save progress.", "error");
+            }
+        };
+
+        window.saveWeeklyProgress = async () => {
+            if (!fbUser) return;
+            const weekStr = document.getElementById('weekSelector').value;
+            if (!weekStr) return;
+
+            const btn = document.getElementById('saveProgressBtn');
+            const origHtml = btn.innerHTML;
+            btn.innerHTML = 'Saving...';
+            btn.disabled = true;
+
+            const now = Date.now();
+            const entriesData = {};
+            let totalHours = 0;
+
+            daysOfWeek.forEach((day, index) => {
+                const tbody = document.getElementById(`day-tbody-${index}`);
+                const rows = tbody.querySelectorAll('tr');
+                const dayEntries = [];
+                rows.forEach(row => {
+                    const hrs = parseFloat(row.querySelector('.hours-input').value) || 0;
+                    const proj = row.querySelector('.project-input').value.trim();
+                    const type = row.querySelector('.type-input').value;
+                    totalHours += hrs;
+                    const ts = row.dataset.timestamp ? parseInt(row.dataset.timestamp) : now;
+                    row.dataset.timestamp = ts;
+                    if (!type && hrs === 0 && !proj) {
+                        dayEntries.push({ project: '', hours: 0, type: '', timestamp: ts });
+                    } else {
+                        dayEntries.push({ project: proj, hours: hrs, type: type, timestamp: ts });
+                    }
+                });
+                entriesData[day] = dayEntries;
+            });
+
+            const docId = `${activeUser.empId}_${weekStr}`;
+            const existingTs = myTimesheets.find(t => t.id === docId) || {};
+            const justificationText = document.getElementById('justification').value.trim();
+
+            const payload = {
+                empId: activeUser.empId,
+                name: activeUser.name,
+                week: weekStr,
+                entries: entriesData,
+                totalHours: totalHours,
+                justification: justificationText,
+                status: (existingTs.status === 'Submitted' || existingTs.status === 'Approved') ? existingTs.status : 'Saved',
+                updatedAt: now
+            };
+
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'timesheets', docId), payload, { merge: true });
+                showToast("Weekly progress saved.", "success");
+            } catch (error) {
+                console.error("Save Progress Error", error);
+                showToast("Failed to save weekly progress.", "error");
+            } finally {
+                btn.innerHTML = origHtml;
+                btn.disabled = false;
             }
         };
 
