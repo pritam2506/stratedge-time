@@ -891,16 +891,49 @@
             let sl = 0, el = 0, ph = 0;
             const currentYearNum = new Date().getFullYear();
             const currentYear = currentYearNum.toString();
+            const countedLeaveDates = new Set();
 
+            // 1. Count Approved Leave Requests (SL & EL) directly from leave_requests
+            myLeaves.forEach(l => {
+                if (l.status !== 'Approved') return;
+                const type = l.leaveType || '';
+                let daysInYear = 0;
+
+                if (Array.isArray(l.validDates) && l.validDates.length > 0) {
+                    l.validDates.forEach(dateStr => {
+                        if (dateStr.startsWith(currentYear)) {
+                            daysInYear++;
+                            countedLeaveDates.add(dateStr);
+                        }
+                    });
+                } else if (l.startDate && l.startDate.startsWith(currentYear)) {
+                    daysInYear = parseFloat(l.days) || 0;
+                }
+
+                const hrs = daysInYear * 8;
+                if (type.includes('SL')) sl += hrs;
+                if (type.includes('EL')) el += hrs;
+            });
+
+            // 2. Count Public Holidays & any manually logged SL/EL from Approved Timesheets (without double-counting)
             myTimesheets.forEach(ts => {
-                if (ts.status === 'Approved' && ts.week.startsWith(currentYear)) {
-                    Object.values(ts.entries).forEach(dayArr => {
+                if (ts.status === 'Approved' && ts.week && ts.week.startsWith(currentYear) && ts.entries) {
+                    const weekDates = getDatesFromWeek(ts.week);
+                    daysOfWeek.forEach((day, idx) => {
+                        const dayArr = ts.entries[day];
+                        if (!dayArr) return;
+                        const isoDate = weekDates[idx] ? getISODate(weekDates[idx]) : '';
                         const entries = Array.isArray(dayArr) ? dayArr : [dayArr];
+
                         entries.forEach(entry => {
+                            if (!entry || !entry.type) return;
                             const hrs = parseFloat(entry.hours) || 0;
-                            if (entry.type.includes('SL')) sl += hrs;
-                            if (entry.type.includes('EL')) el += hrs;
-                            if (entry.type.includes('PH')) ph += hrs;
+                            if (entry.type.includes('PH')) {
+                                ph += hrs;
+                            } else if (!countedLeaveDates.has(isoDate)) {
+                                if (entry.type.includes('SL')) sl += hrs;
+                                if (entry.type.includes('EL')) el += hrs;
+                            }
                         });
                     });
                 }
@@ -1547,6 +1580,7 @@
                     unsubscribeLeaves = onSnapshot(leaveRequestsQuery, (snapshot) => {
                         myLeaves = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
                         myLeaves.sort((a, b) => b.createdAt - a.createdAt);
+                        updateLeaveSummary();
                         updateNotifications();
                         if(!document.getElementById('leaveTrackerModal').classList.contains('hidden')){
                             window.renderLeaveTracker();
