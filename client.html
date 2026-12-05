@@ -286,9 +286,14 @@
             <div id="inv-history-view" class="hidden flex-col bg-white p-6 rounded-xl shadow-sm border border-gray-200 h-full overflow-hidden">
                 <div class="flex justify-between items-center mb-6 flex-shrink-0">
                     <h3 class="text-xl font-semibold text-brand-blue">Invoice History</h3>
-                    <div>
+                    <div class="flex items-center gap-3">
                         <select id="gridClientFilter" onchange="renderInvoiceGrid()" class="w-64 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg outline-none text-sm">
                             <option value="">All Clients</option>
+                        </select>
+                        <select id="gridPaymentStatusFilter" onchange="renderInvoiceGrid()" class="w-52 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg outline-none text-sm">
+                            <option value="">All Payment Statuses</option>
+                            <option value="Payment Pending">Payment Pending</option>
+                            <option value="Payment Completed">Payment Completed</option>
                         </select>
                     </div>
                 </div>
@@ -303,6 +308,7 @@
                                 <th class="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase">Amt (ex GST)</th>
                                 <th class="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase">Grand Total</th>
                                 <th class="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase">Action</th>
+                                <th class="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase">Payment Status</th>
                             </tr>
                         </thead>
                         <tbody id="invoiceGridBody" class="bg-white divide-y divide-gray-100 text-sm"></tbody>
@@ -684,11 +690,15 @@
         window.renderInvoiceGrid = () => {
             const tbody = document.getElementById('invoiceGridBody');
             const filterClient = document.getElementById('gridClientFilter').value;
+            const filterPaymentStatus = document.getElementById('gridPaymentStatusFilter').value;
             tbody.innerHTML = '';
             
             let filtered = allInvoices;
             if (filterClient) {
                 filtered = filtered.filter(i => i.clientId === filterClient);
+            }
+            if (filterPaymentStatus) {
+                filtered = filtered.filter(i => (i.paymentStatus || 'Payment Pending') === filterPaymentStatus);
             }
             
             if (filtered.length === 0) {
@@ -700,6 +710,10 @@
                     tr.className = "hover:bg-gray-50 transition-colors";
                     const genDate = inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-GB') : 'N/A';
                     const period = `${new Date(inv.fromDate).toLocaleDateString('en-GB')} - ${new Date(inv.toDate).toLocaleDateString('en-GB')}`;
+                    const paymentStatus = inv.paymentStatus || 'Payment Pending';
+                    const statusStyle = paymentStatus === 'Payment Completed'
+                        ? 'bg-green-100 text-green-700 border-green-300'
+                        : 'bg-red-100 text-red-700 border-red-300';
                     tr.innerHTML = `
                         <td class="px-4 py-3 font-mono font-bold text-brand-blue">${inv.invoiceNo}</td>
                         <td class="px-4 py-3 font-bold text-gray-900">${inv.clientName}</td>
@@ -710,9 +724,28 @@
                         <td class="px-4 py-3 text-center">
                             <button onclick="viewInvoiceGrid('${inv.id}')" class="bg-gray-100 hover:bg-brand-blue hover:text-white text-gray-600 px-3 py-1 rounded text-xs font-bold transition-all">VIEW PDF</button>
                         </td>
+                        <td class="px-4 py-3 text-center">
+                            <select onchange="updateInvoicePaymentStatus('${inv.id}', this.value)" class="px-2.5 py-1 rounded-md text-xs font-bold border outline-none cursor-pointer transition-colors ${statusStyle}">
+                                <option value="Payment Pending" class="bg-white text-red-700" ${paymentStatus === 'Payment Pending' ? 'selected' : ''}>Payment Pending</option>
+                                <option value="Payment Completed" class="bg-white text-green-700" ${paymentStatus === 'Payment Completed' ? 'selected' : ''}>Payment Completed</option>
+                            </select>
+                        </td>
                     `;
                     tbody.appendChild(tr);
                 });
+            }
+        };
+
+        window.updateInvoicePaymentStatus = async (id, status) => {
+            try {
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'invoices', id), {
+                    paymentStatus: status,
+                    updatedAt: Date.now()
+                });
+                showToast(`Payment status updated to ${status}.`);
+            } catch (e) {
+                console.error(e);
+                showToast("Error updating payment status.", "error");
             }
         };
 
@@ -964,7 +997,7 @@
                 if (editId) {
                     await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'invoices', editId), data);
                 } else {
-                    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'invoices'), { ...data, invoiceNo: invNo, createdAt: Date.now() });
+                    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'invoices'), { ...data, invoiceNo: invNo, paymentStatus: 'Payment Pending', createdAt: Date.now() });
                 }
                 
                 showToast("Invoice processed and saved successfully.");
